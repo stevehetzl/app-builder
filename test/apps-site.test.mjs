@@ -48,7 +48,7 @@ const directives = (response) =>
 
 test('the apps’ host has only app pages and the libraries', async () => {
     const guard = (path, env = ENV) => guardAppsHost(ask(APPS + path), env);
-    for (const path of ['/a/poll', `/v/${ID}`, ...LIBRARY_FILES]) assert.equal(guard(path), null, path);
+    for (const path of ['/a/poll', '/a/poll?x=1', `/v/${ID}`, ...LIBRARY_FILES]) assert.equal(guard(path), null, path);
     const missing = ['/', '/auth/github', '/auth/callback?code=1', '/a', '/a/', '/a/poll/x', '/A/poll', '/lib/', '/lib/x.js',
         '/lib/../auth/github', '/_next/static/x.js', '/favicon.ico', '/apps/poll', '//a/poll'];
     for (const path of missing) {
@@ -57,7 +57,6 @@ test('the apps’ host has only app pages and the libraries', async () => {
         assert.equal(response.headers.get('set-cookie'), null);
         assert.equal(directives(response)['default-src'], "'none'");
     }
-    assert.equal(guard('/a/poll?x=1').href, `${APPS}/a/poll`);
 });
 
 test('other hosts keep their routes, and never serve an app', async () => {
