@@ -4,7 +4,5 @@ import type { NextRequest } from 'next/server';
 import { guardAppsHost } from '@/lib/apps-site.ts';
 
 export function proxy(request: NextRequest): Response {
-    const answer = guardAppsHost(request, process.env);
-    if (answer instanceof URL) return NextResponse.rewrite(answer);
-    return answer ?? NextResponse.next();
+    return guardAppsHost(request, process.env) ?? NextResponse.next();
 }

@@ -14,7 +14,7 @@ type Env = Record<string, string | undefined>;
 const MAP_IMAGES = 'https://tile.openstreetmap.org';
 
 // How long Vercel may answer with a published page again, so also how long an app that was switched off
-// can still be seen
+// can still be seen. Vercel keeps an address with another query apart, also if the proxy takes the query off.
 const CACHE_SECONDS = 60;
 
 const APP_PAGE = /^\/(a|v)\/[^/]+$/;
@@ -77,15 +77,11 @@ const message = (env: Env, text: string, status: number, cache?: string) =>
 const notFound = (env: Env) => message(env, 'There is nothing here', 404);
 
 // What the proxy does with a request, before any route: on the apps' host everything is a 404 but an
-// app's page and the libraries. Null lets the request through. A URL is the address to answer instead:
-// without its query, which would make Vercel's cache miss. The page still sees it in `location`.
-export function guardAppsHost(request: Request, env: Env): Response | URL | null {
+// app's page and the libraries. Null lets the request through.
+export function guardAppsHost(request: Request, env: Env): Response | null {
     if (!isAppsHost(request, env)) return null;
-    const url = new URL(request.url);
-    if (!APP_PAGE.test(url.pathname) && !LIBRARY_FILES.includes(url.pathname)) return notFound(env);
-    if (!url.search) return null;
-    url.search = '';
-    return url;
+    const { pathname } = new URL(request.url);
+    return APP_PAGE.test(pathname) || LIBRARY_FILES.includes(pathname) ? null : notFound(env);
 }
 
 export interface Clients {
