@@ -172,6 +172,13 @@ export async function getVersion(db: InvokeDB, id: string): Promise<Version | nu
     return row ? toVersion(row) : null;
 }
 
+// An app's version by its number. If two were saved with it at the same moment, the first.
+export async function getVersionByNumber(db: InvokeDB, app: string, number: number): Promise<Version | null> {
+    const filters = [is('app', app), is('number', number)];
+    const [row] = await db.query('versions', { filters, sort: ['_id'], limit: 1 });
+    return row ? toVersion(row) : null;
+}
+
 // An app's versions, newest first
 export async function listVersions(db: InvokeDB, app: string): Promise<Version[]> {
     const rows = await db.query('versions', { filters: [is('app', app)], sort: ['number', '_id'] });

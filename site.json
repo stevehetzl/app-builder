@@ -1,4 +1,5 @@
 {
   "name": "app-builder",
+  "url": "https://app-builder.stevehetzel.com",
   "description": "Describe a small web app in a chat and watch it get built: a gallery of finished apps, with their data in InvokeDB"
 }
