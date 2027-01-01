@@ -16,11 +16,12 @@ Decided by the owner:
 
 - **Only the owner prompts, publishes and approves.** Visitors have no accounts and can't prompt.
 - **An app is one HTML file** with no build step, so a version is one thing to save, check and put back.
-- **Claude Managed Agents builds it:** one agent, created once by a script and updated, and one session per app. The
-  container has no internet access. The model is a setting, Claude Opus 5.6 by default.
+- **Claude builds it on the owner's Mac mini,** on their Claude plan, as only they can prompt: a worker under pm2 runs the
+  Claude Agent SDK with the Claude Code installed there, one session per app. No Anthropic API key. Building needs the
+  mini on; the gallery and the apps don't. The model is a setting, Claude Opus 5.6 by default.
+- **The worker only calls out,** to InvokeDB, Anthropic and our server. Nothing at home is open to the internet.
 - **Our server makes an app's tables** when the agent asks through a tool, and a key that can only read or add rows.
-- **Spending is capped** per app (the session's budget, $3 by default) and per month ($25 by default, checked before
-  each message).
+- **Use is limited,** as builds share the plan's limits: turns and minutes per message, and messages per day, all settings.
 - **InvokeDB holds the builder's own lists too**, in an account used for nothing else.
 - **The first apps:** a poll, an arcade game with a leaderboard, and a map whose notes the owner approves.
 - **Not in the first version:** visitors prompting, apps with sign-in, several pages or a server of their own, an app
@@ -38,6 +39,10 @@ Decided by the owner:
 - Stay in scope: a bug or follow-up found on the way becomes a new issue, not part of the branch.
 - Never weaken a check (skip a rule, delete a test) to make it pass.
 - No AI attribution in commits or PRs (no `Co-Authored-By`, no "Generated with").
+- **Claude gets only our own tools:** read, write and edit this app's page, and ask for a table. No built-in tools (shell,
+  files, web), no settings, skills, connectors or hooks of the owner's, and anything else is refused. The mini has the
+  owner's real accounts on it: never loosen this without them.
+- **The code that runs Claude sits behind one small interface,** so another runner can replace it.
 - **The server's keys never reach a browser, a session, a log or a test.** The only key in a page is that app's own.
 - **Built apps never run on the builder's address.** They're served from `APPS_ORIGIN`, another site, with a content
   security policy. Nothing on that address reads or sets a cookie.
