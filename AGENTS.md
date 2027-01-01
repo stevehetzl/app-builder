@@ -35,7 +35,8 @@ Decided by the owner:
 `npm ci --no-audit --no-fund`, then `npm run lint`, `npm test` and `npm run build`.
 
 By hand, with `.env.local`: `npm run setup-tables` makes the builder's tables (`lib/tables.ts`; safe to run again), and
-`npm run check-pages` checks the Blob store.
+`npm run check-pages` checks the Blob store. `npm run build-page -- "<prompt>"` has the real Claude build a page, into
+`out/`: run it after a change to the runner or its instructions. It needs Claude Code signed in, and uses the owner's plan.
 
 ## Rules
 
@@ -46,7 +47,11 @@ By hand, with `.env.local`: `npm run setup-tables` makes the builder's tables (`
 - **Claude gets only our own tools:** read, write and edit this app's page, and ask for a table. No built-in tools (shell,
   files, web), no settings, skills, connectors or hooks of the owner's, and anything else is refused. The mini has the
   owner's real accounts on it: never loosen this without them.
-- **The code that runs Claude sits behind one small interface,** so another runner can replace it.
+- **The code that runs Claude sits behind one small interface,** `lib/runner.ts`, so another runner can replace it. Today's is
+  `lib/claude-runner.ts`, which has the options that lock Claude down; a test holds them exactly. Claude's tools are
+  `lib/draft.ts`, and what it's told is `lib/instructions.ts`.
+- **Claude Code tells Claude the owner's email address,** and can't be told not to. The runner keeps it out of pages and
+  closing words: publish only what comes out of the runner's report, never a session's own messages.
 - **Read and write the builder's lists through `lib/store.ts`.** The server's clients, with its keys, are in `lib/server.ts`.
 - **The server's keys never reach a browser, a session, a log or a test.** The only key in a page is that app's own.
 - **Built apps never run on the builder's address.** They're served from `APPS_ORIGIN`, another site, with a content
