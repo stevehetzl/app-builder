@@ -3,7 +3,7 @@
 
 export const MAX_CELL_CHARACTERS = 2000;
 export const MAX_ROWS_PER_WRITE = 100;
-const DEFAULT_BASE = 'https://api.invokedb.com';
+export const DEFAULT_BASE = 'https://api.invokedb.com';
 const TIMEOUT_MS = 15_000;
 const ATTEMPTS = 3;
 const MAX_WAIT_SECONDS = 5;

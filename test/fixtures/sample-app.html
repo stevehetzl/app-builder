@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunch poll</title>
+<link rel="stylesheet" href="/lib/leaflet/1.9.4/leaflet.css">
+<script src="/lib/chart.js/4.6.4/chart.umd.min.js"></script>
+<script src="/lib/leaflet/1.9.4/leaflet.js"></script>
+<style>
+body { max-width: 34rem; margin: 2rem auto; padding: 0 1rem; background: #111; color: #ddd; font: 16px system-ui, sans-serif }
+#map { height: 12rem; margin-top: 1rem }
+</style>
+</head>
+<body>
+<h1>Lunch poll</h1>
+<form id="vote">
+  <label>Lunch <select name="choice"><option>Pizza</option><option>Soup</option><option>Salad</option></select></label>
+  <button>Vote</button>
+</form>
+<p id="status" role="status">Loading…</p>
+<canvas id="chart"></canvas>
+<div id="map"></div>
+<script>
+// Written by hand for the tests. INVOKEDB_BASE and APP_KEY are filled in where it's used.
+const API = 'INVOKEDB_BASE/api/v1';
+const KEY = 'APP_KEY';
+const CHOICES = ['Pizza', 'Soup', 'Salad'];
+const say = (text) => { document.getElementById('status').textContent = text; };
+
+async function call(path, body) {
+  const response = await fetch(`${API}/${path}?table=sample_votes`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`InvokeDB said ${response.status}`);
+  return response;
+}
+
+const chart = new Chart(document.getElementById('chart'), {
+  type: 'bar',
+  data: { labels: CHOICES, datasets: [{ label: 'Votes', data: [0, 0, 0] }] },
+});
+
+async function show() {
+  const { data } = await (await call('query', { limit: 100 })).json();
+  // Anyone can add any row, so only a listed choice counts
+  const counts = CHOICES.map((choice) => data.filter((row) => row.choice === choice).length);
+  chart.data.datasets[0].data = counts;
+  chart.update();
+  say(`${counts.reduce((a, b) => a + b)} votes`);
+}
+
+document.getElementById('vote').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    await call('create', [{ choice: new FormData(event.target).get('choice') }]);
+    await show();
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+const map = L.map('map').setView([41.5, -81.7], 11);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+}).addTo(map);
+L.marker([41.5, -81.7]).addTo(map);
+
+show().catch((error) => say(error.message));
+</script>
+</body>
+</html>
