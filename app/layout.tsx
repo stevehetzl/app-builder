@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import site from '@/site.json';
+import OwnerMenu from './owner-menu';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -11,7 +12,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
     return (
         <html lang="en">
-            <body>{children}</body>
+            <body>
+                <header>
+                    <OwnerMenu />
+                </header>
+                {children}
+            </body>
         </html>
     );
 }
