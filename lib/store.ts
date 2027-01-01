@@ -1,0 +1,328 @@
+// Reads and writes the builder's lists: apps, versions, messages, jobs and the worker's last check-in.
+// Every function is given its clients. The server and the worker on the mini both use it, each with a
+// key of its own.
+//
+// InvokeDB has no unique columns and no conditional update. So whoever makes a version, message or job
+// picks its id, and sends the same id when trying again: a saved id isn't saved twice, and if two calls
+// at the same moment did save it twice, reading gives the first.
+import { MAX_CELL_CHARACTERS, MAX_ROWS_PER_WRITE } from './invokedb.ts';
+import type { Filter, InvokeDB, Row, SavedRow } from './invokedb.ts';
+import { savePage } from './pages.ts';
+import type { BlobClient, SavedPage } from './pages.ts';
+
+export type AppStatus = 'draft' | 'published' | 'off';
+
+export interface App {
+    slug: string;
+    title: string;
+    status: AppStatus;
+    publishedVersion: number | null;
+    sessionId: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface Version extends SavedPage {
+    id: string;
+    app: string;
+    number: number;
+    createdAt: string;
+}
+
+export interface Message {
+    id: string;
+    app: string;
+    order: number;
+    author: 'owner' | 'claude';
+    text: string;
+    // The version it made, and what that took
+    version: number | null;
+    turns: number | null;
+    seconds: number | null;
+    createdAt: string;
+}
+
+export type JobState = 'queued' | 'running' | 'done' | 'failed';
+
+export interface Job {
+    id: string;
+    app: string;
+    state: JobState;
+    claim: string | null;
+    claimedUntil: string | null;
+    tries: number;
+    progress: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+const MAX_MESSAGE_CHARACTERS = MAX_CELL_CHARACTERS * MAX_ROWS_PER_WRITE;
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const MAX_SLUG_CHARACTERS = 60;
+const MAX_TITLE_CHARACTERS = 100;
+const WORKER = 'mini';
+
+const is = (column: string, value: string | number): Filter => ({ column, op: 'eq', value });
+const iso = (ms: number) => new Date(ms).toISOString();
+const text = (row: Row, column: string) => String(row[column] ?? '');
+const textOrNull = (row: Row, column: string) => (row[column] == null ? null : String(row[column]));
+const numberOrNull = (row: Row, column: string) => (row[column] == null ? null : Number(row[column]));
+
+// The oldest row with this value. `_id` grows with time, so it is the first one saved.
+async function first(db: InvokeDB, table: string, column: string, value: string): Promise<SavedRow | undefined> {
+    const [row] = await db.query(table, { filters: [is(column, value)], sort: ['_id'], limit: 1 });
+    return row;
+}
+
+async function nextNumber(db: InvokeDB, table: string, column: string, app: string): Promise<number> {
+    const [last] = await db.query(table, { filters: [is('app', app)], sort: [`-${column}`], limit: 1 });
+    return (last ? Number(last[column]) : 0) + 1;
+}
+
+function firstOfEach(rows: SavedRow[], column: string): SavedRow[] {
+    const seen = new Map<string, SavedRow>();
+    for (const row of rows) if (!seen.has(text(row, column))) seen.set(text(row, column), row);
+    return [...seen.values()];
+}
+
+// Apps
+
+const toApp = (row: SavedRow): App => ({
+    slug: text(row, 'slug'),
+    title: text(row, 'title'),
+    status: text(row, 'status') as AppStatus,
+    publishedVersion: numberOrNull(row, 'published_version'),
+    sessionId: textOrNull(row, 'session_id'),
+    createdAt: text(row, 'created_at'),
+    updatedAt: text(row, 'updated_at'),
+});
+
+function checkTitle(title: string) {
+    if (!title.trim() || title.length > MAX_TITLE_CHARACTERS) {
+        throw new Error(`A title has 1 to ${MAX_TITLE_CHARACTERS} characters`);
+    }
+}
+
+// Makes a draft. The slug is the app's id everywhere and never changes.
+export async function createApp(db: InvokeDB, { slug, title }: { slug: string; title: string }, now = Date.now()) {
+    if (!SLUG.test(slug) || slug.length > MAX_SLUG_CHARACTERS) throw new Error('The slug isn’t valid');
+    checkTitle(title);
+    if (await getApp(db, slug)) throw new Error('An app with this slug exists');
+    await db.insert('apps', [{ slug, title, status: 'draft', created_at: iso(now), updated_at: iso(now) }]);
+}
+
+export async function getApp(db: InvokeDB, slug: string): Promise<App | null> {
+    const row = await first(db, 'apps', 'slug', slug);
+    return row ? toApp(row) : null;
+}
+
+// The apps, newest first
+export async function listApps(db: InvokeDB, status?: AppStatus): Promise<App[]> {
+    const rows = await db.query('apps', { sort: ['_id'] });
+    const apps = firstOfEach(rows, 'slug').map(toApp).reverse();
+    return status ? apps.filter((app) => app.status === status) : apps;
+}
+
+export async function updateApp(
+    db: InvokeDB,
+    slug: string,
+    change: Partial<Pick<App, 'title' | 'status' | 'publishedVersion' | 'sessionId'>>,
+    now = Date.now(),
+) {
+    if (change.title !== undefined) checkTitle(change.title);
+    const row = await first(db, 'apps', 'slug', slug);
+    if (!row) throw new Error('There is no such app');
+    const cells: Row = { updated_at: iso(now) };
+    if (change.title !== undefined) cells.title = change.title;
+    if (change.status !== undefined) cells.status = change.status;
+    if (change.publishedVersion !== undefined) cells.published_version = change.publishedVersion;
+    if (change.sessionId !== undefined) cells.session_id = change.sessionId;
+    await db.update('apps', { _id: row._id, ...cells });
+}
+
+// Versions
+
+const toVersion = (row: SavedRow): Version => ({
+    id: text(row, 'id'),
+    app: text(row, 'app'),
+    number: Number(row.number),
+    page: text(row, 'page'),
+    bytes: Number(row.bytes),
+    sha256: text(row, 'sha256'),
+    createdAt: text(row, 'created_at'),
+});
+
+// Saves a page as the app's next version: first the page, then its row, so a version always has a page
+export async function saveVersion(
+    db: InvokeDB,
+    blob: BlobClient,
+    { id, app, html }: { id: string; app: string; html: string },
+    now = Date.now(),
+): Promise<Version> {
+    const saved = await getVersion(db, id);
+    if (saved) return saved;
+    const page = await savePage(blob, app, html);
+    const number = await nextNumber(db, 'versions', 'number', app);
+    await db.insert('versions', [{ id, app, number, ...page, created_at: iso(now) }]);
+    return { id, app, number, ...page, createdAt: iso(now) };
+}
+
+export async function getVersion(db: InvokeDB, id: string): Promise<Version | null> {
+    const row = await first(db, 'versions', 'id', id);
+    return row ? toVersion(row) : null;
+}
+
+// An app's versions, newest first
+export async function listVersions(db: InvokeDB, app: string): Promise<Version[]> {
+    const rows = await db.query('versions', { filters: [is('app', app)], sort: ['number', '_id'] });
+    return firstOfEach(rows, 'id').map(toVersion).reverse();
+}
+
+// Messages
+
+// Cuts a text into pieces that each fit in a cell, never inside a character
+export function splitText(whole: string, size = MAX_CELL_CHARACTERS): string[] {
+    const parts: string[] = [];
+    for (let start = 0; start < whole.length; ) {
+        let end = Math.min(start + size, whole.length);
+        const code = whole.charCodeAt(end - 1);
+        // The first half of a character that takes two, such as an emoji
+        if (end < whole.length && code >= 0xd800 && code <= 0xdbff) end--;
+        parts.push(whole.slice(start, end));
+        start = end;
+    }
+    return parts;
+}
+
+export async function saveMessage(
+    db: InvokeDB,
+    message: Pick<Message, 'id' | 'app' | 'author' | 'text'> & Partial<Pick<Message, 'version' | 'turns' | 'seconds'>>,
+    now = Date.now(),
+) {
+    const { id, app, author, version = null, turns = null, seconds = null } = message;
+    if (!message.text.trim()) throw new Error('The message is empty');
+    if (message.text.length > MAX_MESSAGE_CHARACTERS - MAX_ROWS_PER_WRITE) throw new Error('The message is too long');
+    if (await first(db, 'messages', 'id', id)) return;
+    const order = await nextNumber(db, 'messages', 'order', app);
+    const shared = { id, app, order, author, version, turns, seconds, created_at: iso(now) };
+    // One call, so a message is never saved in part
+    await db.insert(
+        'messages',
+        splitText(message.text).map((part, index) => ({ ...shared, part: index, text: part })),
+    );
+}
+
+// An app's chat, oldest first
+export async function listMessages(db: InvokeDB, app: string): Promise<Message[]> {
+    const rows = await db.query('messages', { filters: [is('app', app)], sort: ['order', '_id'] });
+    const messages = new Map<string, { row: SavedRow; parts: Map<number, string> }>();
+    for (const row of rows) {
+        const id = text(row, 'id');
+        const message = messages.get(id) ?? { row, parts: new Map<number, string>() };
+        const part = Number(row.part);
+        if (!message.parts.has(part)) message.parts.set(part, text(row, 'text'));
+        messages.set(id, message);
+    }
+    return [...messages.values()].map(({ row, parts }) => ({
+        id: text(row, 'id'),
+        app: text(row, 'app'),
+        order: Number(row.order),
+        author: text(row, 'author') as Message['author'],
+        text: [...parts].sort(([a], [b]) => a - b).map(([, part]) => part).join(''),
+        version: numberOrNull(row, 'version'),
+        turns: numberOrNull(row, 'turns'),
+        seconds: numberOrNull(row, 'seconds'),
+        createdAt: text(row, 'created_at'),
+    }));
+}
+
+// Jobs
+
+const toJob = (row: SavedRow): Job => ({
+    id: text(row, 'id'),
+    app: text(row, 'app'),
+    state: text(row, 'state') as JobState,
+    claim: textOrNull(row, 'claim'),
+    claimedUntil: textOrNull(row, 'claimed_until'),
+    tries: numberOrNull(row, 'tries') ?? 0,
+    progress: textOrNull(row, 'progress'),
+    createdAt: text(row, 'created_at'),
+    updatedAt: text(row, 'updated_at'),
+});
+
+// Queues the answer to a message, whose id is the job's
+export async function addJob(db: InvokeDB, { id, app }: { id: string; app: string }, now = Date.now()) {
+    if (await first(db, 'jobs', 'id', id)) return;
+    await db.insert('jobs', [{ id, app, state: 'queued', tries: 0, created_at: iso(now), updated_at: iso(now) }]);
+}
+
+export async function getJob(db: InvokeDB, id: string): Promise<Job | null> {
+    const row = await first(db, 'jobs', 'id', id);
+    return row ? toJob(row) : null;
+}
+
+// Takes the oldest job that is queued, or whose worker stopped before it was done, or null. It is ours
+// until `leaseMs` from now. A job that was tried `maxTries` times is marked failed instead. There is one
+// worker: reading the claim back catches a second one started by mistake, though not in every case.
+export async function claimJob(
+    db: InvokeDB,
+    { claim, leaseMs, maxTries }: { claim: string; leaseMs: number; maxTries: number },
+    now = Date.now(),
+): Promise<Job | null> {
+    const open = await db.query('jobs', {
+        filters: [{ column: 'state', op: 'in', value: ['queued', 'running'] }],
+        sort: ['_id'],
+    });
+    for (const row of firstOfEach(open, 'id')) {
+        const job = toJob(row);
+        if (job.state === 'running' && job.claimedUntil && Date.parse(job.claimedUntil) > now) continue;
+        if (job.tries >= maxTries) {
+            await db.update('jobs', { _id: row._id, state: 'failed', updated_at: iso(now) });
+            continue;
+        }
+        await db.update('jobs', {
+            _id: row._id,
+            state: 'running',
+            claim,
+            claimed_until: iso(now + leaseMs),
+            tries: job.tries + 1,
+            updated_at: iso(now),
+        });
+        const claimed = await getJob(db, job.id);
+        return claimed?.claim === claim ? claimed : null;
+    }
+    return null;
+}
+
+// Says how a claimed job is going, and with `leaseMs` keeps it longer. False, and nothing is written, if
+// the job is no longer ours: it was finished, or taken again after its time ran out.
+export async function updateJob(
+    db: InvokeDB,
+    { id, claim }: { id: string; claim: string },
+    change: { state?: 'done' | 'failed'; progress?: string; leaseMs?: number },
+    now = Date.now(),
+): Promise<boolean> {
+    const row = await first(db, 'jobs', 'id', id);
+    if (!row || row.state !== 'running' || row.claim !== claim) return false;
+    const cells: Row = { updated_at: iso(now) };
+    if (change.state) cells.state = change.state;
+    if (change.progress !== undefined) cells.progress = splitText(change.progress)[0] ?? null;
+    if (change.leaseMs !== undefined) cells.claimed_until = iso(now + change.leaseMs);
+    await db.update('jobs', { _id: row._id, ...cells });
+    return true;
+}
+
+// The worker
+
+// Notes that the worker on the mini is running
+export async function checkIn(db: InvokeDB, now = Date.now()) {
+    const row = await first(db, 'worker', 'name', WORKER);
+    if (row) await db.update('worker', { _id: row._id, seen_at: iso(now) });
+    else await db.insert('worker', [{ name: WORKER, seen_at: iso(now) }]);
+}
+
+// When the worker last checked in, or null if it never did
+export async function lastCheckIn(db: InvokeDB): Promise<string | null> {
+    const row = await first(db, 'worker', 'name', WORKER);
+    return row ? textOrNull(row, 'seen_at') : null;
+}
