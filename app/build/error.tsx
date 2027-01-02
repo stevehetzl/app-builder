@@ -1,10 +1,10 @@
 'use client';
 
-export default function BuildError({ reset }: { reset: () => void }) {
+export default function BuildError({ retry }: { retry: () => void }) {
     return (
         <main>
             <p role="alert">This can’t be loaded right now.</p>
-            <button type="button" onClick={reset}>Try again</button>
+            <button type="button" onClick={() => retry()}>Try again</button>
         </main>
     );
 }
