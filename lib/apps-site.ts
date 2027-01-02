@@ -19,10 +19,13 @@ const CACHE_SECONDS = 60;
 
 const APP_PAGE = /^\/(a|v)\/[^/]+$/;
 
-function appsOrigin(env: Env): URL | null {
+export function appsOrigin(env: Env): URL | null {
     const origin = env.APPS_ORIGIN?.trim();
     return origin && URL.canParse(origin) ? new URL(origin) : null;
 }
+
+// The address of InvokeDB, as a page calls it
+export const apiOrigin = (env: Env) => new URL(env.INVOKEDB_BASE?.trim() || DEFAULT_BASE).origin;
 
 // Where the owner previews a version, or null while there is no apps' address
 export function previewUrl(env: Env, id: string): string | null {
@@ -43,7 +46,7 @@ function contentSecurityPolicy(env: Env): string {
         "default-src 'none'",
         `script-src 'unsafe-inline' ${libraries}`,
         `style-src 'unsafe-inline' ${libraries}`,
-        `connect-src ${new URL(env.INVOKEDB_BASE?.trim() || DEFAULT_BASE).origin}`,
+        `connect-src ${apiOrigin(env)}`,
         `img-src 'self' data: ${MAP_IMAGES}`,
         "form-action 'none'",
         "base-uri 'none'",

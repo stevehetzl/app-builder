@@ -51,9 +51,11 @@ export const TABLES = {
         updated_at: 'date',
     },
     worker: { name: 'string', seen_at: 'date' },
+    // The keys in the built apps' pages, and what each may do. The newest of an app is the one it uses.
+    keys: { app: 'string', key: 'string', tables: 'string', created_at: 'date' },
 } satisfies Record<string, Record<string, ColumnType>>;
 
-interface ExistingTable {
+export interface ExistingTable {
     name: string;
     folder: string | null;
     columns: { name: string; type: string }[];

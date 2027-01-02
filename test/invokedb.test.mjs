@@ -101,7 +101,7 @@ test('setup stops before it makes anything if a table isn’t as expected', asyn
     otherType.tables.at(-1).columns[0].type = 'number';
     for (const fake of [elsewhere, otherType]) {
         fake.tables.shift();
-        await assert.rejects(setupTables(fake.db, () => {}), /worker/);
+        await assert.rejects(setupTables(fake.db, () => {}), /keys/);
         assert.deepEqual(fake.calls.map((call) => call.what), ['list_tables']);
     }
 });

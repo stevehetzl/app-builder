@@ -14,6 +14,7 @@ const compare = (a, b) => (a === b ? 0 : a === null ? -1 : b === null ? 1 : a < 
 
 export function fakeInvokeDB({ tables = builderTables(), folders = [FOLDER], pageSize = 100 } = {}) {
     const calls = [];
+    const appKeys = [];
     // Answers to give instead, oldest first. A function is called, and may return nothing to go on.
     const instead = [];
     let ids = 0;
@@ -82,6 +83,12 @@ export function fakeInvokeDB({ tables = builderTables(), folders = [FOLDER], pag
             if (tables.some((table) => table.name === name)) throw new Error('The name is in use');
             tables.push({ name, folder, columns: [...columns], rows: [] });
         },
+        create_app_key({ app_name, tables: wanted, ...rest }) {
+            if (!wanted.every(({ table }) => tables.some(({ name }) => name === table))) throw new Error('No such table');
+            const key = `made-up-app-key-${appKeys.length + 1}`;
+            appKeys.push({ key, app_name, tables: wanted, ...rest });
+            return { key };
+        },
         add_columns({ table, columns }) {
             tables.find(({ name }) => name === table).columns.push(...columns);
         },
@@ -123,6 +130,7 @@ export function fakeInvokeDB({ tables = builderTables(), folders = [FOLDER], pag
         waits,
         tables,
         folders,
+        appKeys,
         rows: (name) => tables.find((table) => table.name === name).rows,
     };
 }

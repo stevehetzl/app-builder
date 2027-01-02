@@ -5,6 +5,7 @@
 // way is the app's session, which has to be a UUID.
 import { RefusedError } from './builder-client.ts';
 import type { BuilderClient } from './builder-client.ts';
+import type { TableRequest } from './app-tables.ts';
 import type { InvokeDB } from './invokedb.ts';
 import type { RunReport, Runner } from './runner.ts';
 import * as store from './store.ts';
@@ -124,7 +125,17 @@ export function createWorker({ db, builder, run, log, now = Date.now }: WorkerOp
         if (!asked || !app) throw new Failure('The message is missing');
         const page = await builder.readPage(job.id);
         const sessionId = app.sessionId && SESSION_ID.test(app.sessionId) ? app.sessionId : null;
-        const report = await run({ message: asked.text, page, sessionId, onProgress, signal });
+        // For this job's app, whatever Claude says. What goes wrong is told to Claude, and never holds a key.
+        const makeTable = async (table: TableRequest) => {
+            try {
+                return await builder.makeTable(job.id, table);
+            } catch (error) {
+                if (error instanceof RefusedError) throw error;
+                log(`Job ${job.id}: a table couldn’t be made: ${messageOf(error)}`);
+                throw new Error('The table couldn’t be made just now. Ask for it once more, and if that fails too, say so and stop.');
+            }
+        };
+        const report = await run({ message: asked.text, page, sessionId, makeTable, onProgress, signal });
 
         // Nothing is saved for a job that was taken over or cancelled meanwhile
         if (!(await keep())) return 'no longer ours';

@@ -9,8 +9,8 @@ Claude runs on the owner's Mac mini, on their Claude plan. The worker there look
 builds one page at a time and sends it to the server. It only calls out. It needs:
 
 - **Claude Code,** signed in on the owner's plan (`~/.local/bin/claude`, or `CLAUDE_PATH`).
-- **`.env.worker`** in the repo's folder, with `INVOKEDB_BASE` and `INVOKEDB_API_KEY` (a read-write key for the builder's five
-  tables only, not the server's key), `BUILDER_URL` (the builder's address) and `WORKER_SECRET` (the same as the server's).
+- **`.env.worker`** in the repo's folder, with `INVOKEDB_BASE` and `INVOKEDB_API_KEY` (a read-write key for the tables
+  `apps`, `versions`, `messages`, `jobs` and `worker` only, not the server's key), `BUILDER_URL` (the builder's address) and `WORKER_SECRET` (the same as the server's).
   `BUILDER_MODEL`, `BUILD_MAX_TURNS` and `BUILD_MAX_MINUTES` are optional.
 
 Then, in the repo's folder on `main`:
@@ -32,6 +32,13 @@ Its log has a line when a message is started and one for how it ended, and never
   to try again.
 - **The mini is offline** in the chat when the worker hasn't checked in for 2 minutes. Messages wait, and can be cancelled.
 - **At the plan's limit** the message waits until the limit resets, or half an hour if that time isn't known.
+
+## The apps' tables
+
+Claude asks for a table, the worker passes that on, and the server makes it with its own key (`lib/app-tables.ts`): `<slug>-<name>`
+in the folder `app-<slug>`, at most 3 an app. The page's key can only read or add rows there, from `APPS_ORIGIN`, 5 requests a
+second. It's public. The table `keys` has each app's keys; the last one is in use. Another set of tables, or other access, gets a
+new key, and the old one works until you revoke it in InvokeDB (Account, API keys).
 
 ## Limits
 
