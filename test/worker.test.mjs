@@ -193,8 +193,22 @@ test('after 3 tries a job ends as failed, and the next one gets its turn', async
     assert.ok(logged.some((line) => line.endsWith('left for another try: Something broke')));
     await ask(NEXT, 'And now?');
     await worker.round();
-    assert.deepEqual([job().state, job().progress], ['failed', 'The worker stopped 3 times while it worked on this']);
+    assert.deepEqual([job().state, job().progress], [
+        'failed',
+        'It didn’t work in 3 tries. The last problem: Something broke',
+    ]);
     assert.equal(requests[3].message, 'And now?');
+});
+
+test('a job whose worker only stopped, 3 times, says where to look', async () => {
+    const { start, clock, job, db } = await setup();
+    for (let i = 0; i < 3; i++) {
+        await store.claimJob(db, { claim: 'gone', leaseMs: LEASE_MS, maxTries: 3 }, clock.now);
+        await store.updateJob(db, { id: JOB, claim: 'gone' }, { progress: 'Writing the page' });
+        clock.now += LEASE_MS + 1;
+    }
+    assert.equal(await start().round(), false);
+    assert.deepEqual([job().state, job().progress], ['failed', 'It didn’t work in 3 tries. The worker’s log may say why.']);
 });
 
 test('a beat checks in and keeps the job', async () => {

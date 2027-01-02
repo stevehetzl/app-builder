@@ -88,7 +88,9 @@ export function createWorker({ db, builder, run, log, now = Date.now }: WorkerOp
                 await update({ state: 'failed', progress: error.message });
                 log(`Job ${job.id}: failed: ${error.message}`);
             } else {
-                // Something around the run: the job is taken again when its time has passed
+                // Something around the run: the job is taken again when its time has passed. If this can't be
+                // written either, the log has it.
+                await update({ progress: store.LEFT + messageOf(error) }).catch(() => {});
                 throw error;
             }
         } finally {

@@ -309,6 +309,9 @@ export async function retryJob(db: InvokeDB, id: string, now = Date.now()): Prom
     return true;
 }
 
+// What a job's progress starts with while it's left for another try; the problem follows
+export const LEFT = 'Trying again after a problem: ';
+
 // Takes the oldest job that is queued, or whose worker stopped before it was done, or null. It is ours
 // until `leaseMs` from now. A job that was tried `maxTries` times is marked failed instead. There is one
 // worker: reading the claim back catches a second one started by mistake, though not in every case.
@@ -326,7 +329,9 @@ export async function claimJob(
         // Another claim's, or put back until then
         if (job.claimedUntil && Date.parse(job.claimedUntil) > now) continue;
         if (job.tries >= maxTries) {
-            const progress = `The worker stopped ${maxTries} times while it worked on this`;
+            const progress = job.progress?.startsWith(LEFT)
+                ? `It didn’t work in ${maxTries} tries. The last problem: ${job.progress.slice(LEFT.length)}`
+                : `It didn’t work in ${maxTries} tries. The worker’s log may say why.`;
             await db.update('jobs', { _id: row._id, state: 'failed', progress, updated_at: iso(now) });
             continue;
         }

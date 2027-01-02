@@ -24,7 +24,9 @@ function newsOf(before: ChatState, after: ChatState): string {
 export default function Workbench({ first }: { first: ChatState }) {
     const [state, setState] = useState(first);
     const [news, setNews] = useState('');
+    // Of what the owner did last, and of the last look at the chat, which clears only its own
     const [error, setError] = useState('');
+    const [lookError, setLookError] = useState('');
     const [text, setText] = useState('');
     const [working, setWorking] = useState(false);
     const shown = useRef(first);
@@ -54,7 +56,7 @@ export default function Workbench({ first }: { first: ChatState }) {
             if (over) return;
             if (action === actions.current) {
                 if ('data' in answer) show(answer.data);
-                setError('error' in answer ? answer.error : '');
+                setLookError('error' in answer ? answer.error : '');
             }
             plan();
         }
@@ -137,7 +139,7 @@ export default function Workbench({ first }: { first: ChatState }) {
                     {!state.online && (
                         <p className="offline">The mini is offline. What you send waits until it’s back.</p>
                     )}
-                    <p className="error" role="alert">{error}</p>
+                    <p className="error" role="alert">{error || lookError}</p>
                     <label htmlFor="message" className="unseen">Message</label>
                     <textarea
                         id="message"
