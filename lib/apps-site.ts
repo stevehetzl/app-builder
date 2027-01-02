@@ -33,6 +33,13 @@ export function previewUrl(env: Env, id: string): string | null {
     return apps && `${apps.origin}/v/${id}`;
 }
 
+// Where visitors open a published app. Vercel keeps each address for a minute, so the version in it shows a newly
+// published one at once.
+export function publicUrl(env: Env, slug: string, version: number): string | null {
+    const apps = appsOrigin(env);
+    return apps && `${apps.origin}/a/${slug}?v=${version}`;
+}
+
 const isAppsHost = (request: Request, env: Env) => {
     const apps = appsOrigin(env);
     return apps !== null && request.headers.get('host')?.toLowerCase() === apps.host;

@@ -31,6 +31,8 @@ export interface InvokeDB {
     query(table: string, query?: Query): Promise<SavedRow[]>;
     insert(table: string, rows: Row[]): Promise<void>;
     update(table: string, row: Row & { _id: string }): Promise<void>;
+    // Deletes rows by their `_id`, for good
+    remove(table: string, ids: string[]): Promise<void>;
     // Calls a tool of InvokeDB's MCP server, which makes folders and tables
     tool(name: string, args?: object): Promise<unknown>;
 }
@@ -126,6 +128,10 @@ export function createInvokeDB({
         },
         async update(table, row) {
             await rows('update', 'PUT', table, [row], true);
+        },
+        async remove(table, ids) {
+            if (ids.length > MAX_ROWS_PER_WRITE) throw new Error(`At most ${MAX_ROWS_PER_WRITE} rows at a time`);
+            await rows('delete', 'POST', table, ids, true);
         },
         async tool(name, args = {}) {
             const body = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } };

@@ -1,6 +1,6 @@
 'use client';
 
-export default function BuildError({ retry }: { retry: () => void }) {
+export default function PageError({ retry }: { retry: () => void }) {
     return (
         <main>
             <p role="alert">This can’t be loaded right now.</p>

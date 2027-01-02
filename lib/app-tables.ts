@@ -2,6 +2,7 @@
 // server makes it, as its key can change everything in the account. The app's key is public, as it's in the page:
 // it can only read or add rows, in that app's tables, from the apps' address.
 import { apiOrigin, appsOrigin } from './apps-site.ts';
+import { MAX_ROWS_PER_WRITE } from './invokedb.ts';
 import type { InvokeDB } from './invokedb.ts';
 import { latestKey, saveKey } from './store.ts';
 import type { TableAccess } from './store.ts';
@@ -66,6 +67,33 @@ export function readTableRequest(asked: unknown): TableRequest {
     return { name, columns: checked, read, add };
 }
 
+// The app's tables, by their names: the slug, a `-`, and a name without one
+async function ownTables(db: InvokeDB, app: string): Promise<ExistingTable[]> {
+    const { tables } = (await db.tool('list_tables')) as { tables: ExistingTable[] };
+    const prefix = `${app}-`;
+    return tables.filter(({ name }) => name.startsWith(prefix) && TABLE_NAME.test(name.slice(prefix.length)));
+}
+
+const CLEAR_MS = 60_000;
+
+// Deletes the rows in all of the app's tables, and says how many that were. It stops after a minute: `all` is false
+// if there are rows left then.
+export async function clearRows(db: InvokeDB, app: string, clock = Date.now): Promise<{ rows: number; all: boolean }> {
+    const end = clock() + CLEAR_MS;
+    let rows = 0;
+    for (const { name } of await ownTables(db, app)) {
+        for (;;) {
+            if (clock() >= end) return { rows, all: false };
+            const found = await db.query(name, { sort: ['_id'], limit: MAX_ROWS_PER_WRITE });
+            if (found.length > 0) await db.remove(name, found.map(({ _id }) => _id));
+            rows += found.length;
+            // Not until it's empty, as visitors may be adding rows meanwhile
+            if (found.length < MAX_ROWS_PER_WRITE) break;
+        }
+    }
+    return { rows, all: true };
+}
+
 // Gives the app this table, made if it isn't there yet, and tells Claude how the page uses it. Safe to call again,
 // also after a call that stopped half way. `app` is the slug of the app that the job is for.
 export async function makeTable(
@@ -78,9 +106,8 @@ export async function makeTable(
     const website = appsOrigin(env)?.origin;
     if (!website) throw new Error('APPS_ORIGIN isn’t set');
 
-    const { tables: all } = (await db.tool('list_tables')) as { tables: ExistingTable[] };
     const prefix = `${app}-`;
-    const own = all.filter(({ name }) => name.startsWith(prefix) && TABLE_NAME.test(name.slice(prefix.length)));
+    const own = await ownTables(db, app);
     const table = prefix + asked.name;
     const found = own.find(({ name }) => name === table);
     if (!found) {

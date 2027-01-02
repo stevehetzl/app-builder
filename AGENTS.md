@@ -7,7 +7,7 @@ others). `CLAUDE.md` only imports this file.
 
 **The owner describes a small app in a chat, watches it get built, and publishes it.** Visitors see a gallery of
 finished apps they can use, each with the chat that built it. Every app keeps its data in
-[InvokeDB](https://invokedb.com). The owner can build and preview apps; what's left is on the board.
+[InvokeDB](https://invokedb.com). What's left is on the board.
 
 Next.js on Vercel, TypeScript. `app/` has the pages and routes, `test/` the tests (`node --test`). Logic goes in
 `lib/`, as functions that are given their clients, so tests need no network and no keys.
@@ -55,6 +55,8 @@ By hand, with `.env.local`: `npm run setup-tables` makes the builder's tables (`
 - **The chat's routes are in `lib/chat.ts`, the worker is `lib/worker.ts`,** and what it asks of the server `lib/worker-api.ts`.
   A message, its job and the version it makes share one id, picked by the browser, so nothing is saved twice. That id is
   all that protects an unpublished version's address: never send a message's id to a visitor.
+- **Visitors get only what `lib/gallery.ts` gives** (`listGallery`, `readPublished`): no draft or switched-off app, no message after
+  the published version, no id. Publishing first looks for anything shaped like a key (`lib/secrets.ts`) in the page and that chat.
 - **The worker gets a page only through the server,** by naming its job, with `WORKER_SECRET`. What a job says never becomes
   a path, a command or an option.
 - **After a change to the worker, the runner or what they import,** the mini's worker has to be restarted (`docs/setup.md`).

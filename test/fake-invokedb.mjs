@@ -70,6 +70,12 @@ export function fakeInvokeDB({ tables = builderTables(), folders = [FOLDER], pag
             }
             return Response.json(rows.length);
         },
+        delete(table, ids) {
+            if (ids.length === 0) return refuse(400, 'DELETE body is empty');
+            const before = table.rows.length;
+            table.rows = table.rows.filter(({ _id }) => !ids.includes(_id));
+            return Response.json(before - table.rows.length, { status: 201 });
+        },
     };
 
     const tools = {

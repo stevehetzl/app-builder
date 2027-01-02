@@ -56,7 +56,7 @@ test('every page and route of the builder asks who it is', () => {
     const read = (file) => readFileSync(new URL(`../app/${file}`, import.meta.url), 'utf8');
     const pages = files('build');
     const routes = files('api/apps');
-    assert.deepEqual([pages.length, routes.length], [2, 4]);
+    assert.deepEqual([pages.length, routes.length], [2, 5]);
     for (const file of pages) assert.match(read(file), /if \(!\(await getOwner\(\)\)\) notFound\(\);/, file);
     for (const file of routes) assert.match(read(file), /owner: await getOwner\(\)/, file);
     // And there are no others but the worker's, which wants its secret
@@ -199,7 +199,7 @@ test('the chat shows how the message goes', async () => {
     await store.updateJob(db, mine, { state: 'done' });
     const done = await look();
     assert.deepEqual([done.busy, done.messages[0].state], [false, null]);
-    assert.deepEqual(done.version, { number: 1, url: `https://apps.example/v/${id(1)}` });
+    assert.deepEqual(done.versions, [{ number: 1, url: `https://apps.example/v/${id(1)}` }]);
 });
 
 test('the mini is offline when it hasn’t checked in for 2 minutes, and a message then waits', async () => {

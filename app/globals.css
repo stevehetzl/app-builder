@@ -39,6 +39,7 @@ h2 {
 
 button,
 input,
+select,
 textarea {
     font: inherit;
     color: inherit;
@@ -66,6 +67,11 @@ button.main {
     border-color: var(--accent);
     color: #10131a;
     font-weight: 600;
+}
+
+button.danger {
+    border-color: var(--bad);
+    color: var(--bad);
 }
 
 .quiet {
@@ -124,6 +130,42 @@ main {
     padding: 2rem 1rem;
 }
 
+/* The gallery */
+
+.gallery {
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.gallery li {
+    padding: 0.8rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.gallery div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.gallery h2 {
+    min-width: 0;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.gallery span {
+    flex: none;
+    font-size: 0.8125rem;
+}
+
+.gallery p {
+    margin: 0.15rem 0 0;
+    overflow-wrap: anywhere;
+}
+
 /* /build */
 
 .new-app {
@@ -160,7 +202,7 @@ main {
     overflow-wrap: anywhere;
 }
 
-/* /build/<slug>: the chat beside the preview, both as high as the window */
+/* /build/<slug>: the chat beside the preview, both as high as the window. /apps/<slug> is the other way around. */
 
 body:has(.workbench) {
     display: flex;
@@ -179,6 +221,10 @@ body:has(.workbench) {
     padding: 0;
 }
 
+.workbench.shown {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 26rem);
+}
+
 .chat,
 .preview {
     display: flex;
@@ -190,6 +236,11 @@ body:has(.workbench) {
 .chat {
     position: relative;
     border-right: 1px solid var(--line);
+}
+
+.shown .chat {
+    border-right: 0;
+    border-left: 1px solid var(--line);
 }
 
 .bar {
@@ -215,6 +266,60 @@ body:has(.workbench) {
     text-decoration: none;
 }
 
+.bar .grow {
+    flex: 1;
+    min-width: 0;
+}
+
+.bar button,
+.bar select {
+    padding: 0.15rem 0.6rem;
+}
+
+.public {
+    flex-wrap: wrap;
+    padding-block: 0.3rem;
+    font-size: 0.875rem;
+}
+
+.public p {
+    flex: 1 1 12rem;
+    margin: 0;
+}
+
+dialog {
+    width: min(28rem, calc(100vw - 2rem));
+    padding: 1.25rem;
+    color: inherit;
+    background: var(--back);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+dialog::backdrop {
+    background: rgb(0 0 0 / 60%);
+}
+
+dialog form {
+    display: grid;
+    gap: 0.75rem;
+}
+
+dialog p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+dialog p:empty {
+    display: none;
+}
+
+dialog .row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
 .log {
     /* Holds the unseen headings, which would stretch the page otherwise */
     position: relative;
@@ -230,6 +335,11 @@ body:has(.workbench) {
 
 .log > p {
     margin: 0;
+}
+
+.log .about {
+    margin-bottom: 1rem;
+    overflow-wrap: anywhere;
 }
 
 .log article {
@@ -329,12 +439,24 @@ body:has(.workbench) {
         border-bottom: 1px solid var(--line);
     }
 
+    .workbench.shown {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    .shown .chat {
+        border-top: 1px solid var(--line);
+        border-bottom: 0;
+        border-left: 0;
+    }
+
     .composer textarea {
         height: 4.25rem;
     }
 
     /* Smaller than this, a phone zooms in on the field */
     input,
+    select,
     textarea {
         font-size: 1rem;
     }
