@@ -1,19 +1,111 @@
 :root {
     color-scheme: dark;
+    --back: #0e0f11;
+    --panel: #17191c;
+    --line: #2b2e33;
+    --text: #e6e7e9;
+    --quiet: #9ba1a8;
+    --accent: #8ab4f8;
+    --bad: #f5a097;
+    --warn: #e6c07b;
+}
+
+* {
+    box-sizing: border-box;
 }
 
 body {
     margin: 0;
-    font-family: system-ui, sans-serif;
-    line-height: 1.5;
+    background: var(--back);
+    color: var(--text);
+    font: 0.9375rem/1.5 system-ui, sans-serif;
+}
+
+a {
+    color: var(--accent);
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+h1,
+h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+
+button,
+input,
+textarea {
+    font: inherit;
+    color: inherit;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.35rem 0.7rem;
+}
+
+button {
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    border-color: var(--quiet);
+}
+
+button:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+button.main {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #10131a;
+    font-weight: 600;
+}
+
+.quiet {
+    color: var(--quiet);
+}
+
+.error,
+.failed {
+    color: var(--bad);
+}
+
+.error {
+    margin: 0;
+}
+
+.unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 header {
     display: flex;
-    justify-content: flex-end;
-    min-height: 1.75rem;
-    padding: 0.75rem 1.5rem;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.75rem;
+    padding: 0.4rem 1rem;
+    border-bottom: 1px solid var(--line);
     font-size: 0.875rem;
+}
+
+header > a:first-child {
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
 }
 
 header form {
@@ -23,11 +115,227 @@ header form {
 }
 
 header button {
-    font: inherit;
+    padding: 0.15rem 0.6rem;
 }
 
 main {
     max-width: 40rem;
     margin: 0 auto;
-    padding: 4rem 1.5rem;
+    padding: 2rem 1rem;
+}
+
+/* /build */
+
+.new-app {
+    margin: 1.25rem 0;
+}
+
+.new-app .row {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0.25rem 0;
+}
+
+.new-app input {
+    flex: 1;
+    min-width: 0;
+}
+
+.apps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.apps li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.apps a {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* /build/<slug>: the chat beside the preview, both as high as the window */
+
+body:has(.workbench) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+}
+
+.workbench {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+}
+
+.chat,
+.preview {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.chat {
+    position: relative;
+    border-right: 1px solid var(--line);
+}
+
+.bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.bar h1,
+.bar h2 {
+    flex: 1;
+    overflow: hidden;
+    font-size: 0.9375rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bar a {
+    text-decoration: none;
+}
+
+.log {
+    /* Holds the unseen headings, which would stretch the page otherwise */
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 1rem;
+    overflow-y: auto;
+}
+
+.log:focus-visible {
+    outline-offset: -2px;
+}
+
+.log > p {
+    margin: 0;
+}
+
+.log article {
+    margin-bottom: 1rem;
+}
+
+.log .text {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.log .owner .text {
+    padding: 0.5rem 0.75rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.facts {
+    margin: 0.15rem 0 0;
+    font-size: 0.8125rem;
+}
+
+.state {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.4rem;
+    font-size: 0.875rem;
+}
+
+.state span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.state:not(.failed) {
+    color: var(--quiet);
+}
+
+.state button {
+    flex: none;
+    padding: 0.15rem 0.6rem;
+    color: var(--text);
+}
+
+.composer {
+    display: grid;
+    flex: none;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--line);
+}
+
+.composer p:empty {
+    display: none;
+}
+
+.composer textarea {
+    width: 100%;
+    resize: none;
+}
+
+.composer button {
+    justify-self: end;
+}
+
+.offline {
+    margin: 0;
+    color: var(--warn);
+    font-size: 0.875rem;
+}
+
+.preview iframe {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    border: 0;
+    background: #fff;
+}
+
+.preview .empty {
+    margin: auto;
+    padding: 1rem;
+}
+
+@media (max-width: 48rem) {
+    .workbench {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .chat {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+    }
+
+    .composer textarea {
+        height: 4.25rem;
+    }
+
+    /* Smaller than this, a phone zooms in on the field */
+    input,
+    textarea {
+        font-size: 1rem;
+    }
 }

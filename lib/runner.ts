@@ -9,6 +9,8 @@ export interface RunRequest {
     sessionId: string | null;
     // Told what Claude is doing, in a few words of ours
     onProgress?: (doing: string) => void;
+    // Ends the run early
+    signal?: AbortSignal;
 }
 
 export type Outcome =
@@ -17,6 +19,8 @@ export type Outcome =
     // The run used all the turns, or all the time, that a message gets
     | { outcome: 'out-of-turns' }
     | { outcome: 'out-of-time' }
+    // By the request's `signal`
+    | { outcome: 'stopped' }
     // The owner's Claude plan is used up. `resetsAt` is an ISO time, or null if it's not known.
     | { outcome: 'plan-limit'; resetsAt: string | null };
 

@@ -216,7 +216,11 @@ async function follow(run: Run, { message: asked, onProgress }: RunRequest, draf
 const cantResume = ({ result }: Attempt) =>
     result?.subtype === 'error_during_execution' && result.startup_failure_reason === 'resume_target_not_found';
 
-function outcomeOf({ result, error, limited, resetsAt, email }: Attempt, timeUp: boolean): Outcome {
+// Why a run was ended from here
+const TIME_UP = 'time up';
+const STOPPED = 'stopped';
+
+function outcomeOf({ result, error, limited, resetsAt, email }: Attempt, ended: unknown): Outcome {
     const failed = (reason: string): Outcome => ({
         outcome: 'failed',
         reason: withoutEmail(reason, email).slice(0, MAX_REASON_CHARACTERS),
@@ -225,7 +229,8 @@ function outcomeOf({ result, error, limited, resetsAt, email }: Attempt, timeUp:
         return result.stop_reason === 'refusal' ? failed('Claude declined this request') : { outcome: 'done' };
     }
     if (result?.subtype === 'error_max_turns') return { outcome: 'out-of-turns' };
-    if (timeUp) return { outcome: 'out-of-time' };
+    if (ended === STOPPED) return { outcome: 'stopped' };
+    if (ended === TIME_UP) return { outcome: 'out-of-time' };
     // Only when the run failed: with extra usage on, a plan that is used up doesn't stop it
     if (limited && result) {
         return { outcome: 'plan-limit', resetsAt: resetsAt ? new Date(resetsAt * 1000).toISOString() : null };
@@ -243,11 +248,14 @@ export interface ClaudeRunner {
 
 export function createClaudeRunner({ query, settings, env }: ClaudeRunner): Runner {
     return async (request): Promise<RunReport> => {
-        const { message, page, sessionId } = request;
+        const { message, page, sessionId, signal } = request;
         const started = Date.now();
         const draft = createDraft(page);
         const abortController = new AbortController();
-        const timer = setTimeout(() => abortController.abort(), settings.maxMinutes * 60_000);
+        const timer = setTimeout(() => abortController.abort(TIME_UP), settings.maxMinutes * 60_000);
+        const stop = () => abortController.abort(STOPPED);
+        signal?.addEventListener('abort', stop);
+        if (signal?.aborted) stop();
         const start = (resume: string | null) => {
             const options = { ...lockedDown(settings, env, draft, resume), abortController };
             return follow(query({ prompt: message, options }), request, draft);
@@ -262,8 +270,9 @@ export function createClaudeRunner({ query, settings, env }: ClaudeRunner): Runn
             attempt = { ...NOTHING, error: messageOf(error), sessionId };
         } finally {
             clearTimeout(timer);
+            signal?.removeEventListener('abort', stop);
         }
-        const outcome = outcomeOf(attempt, abortController.signal.aborted);
+        const outcome = outcomeOf(attempt, abortController.signal.reason);
         const words = outcome.outcome === 'done' && attempt.result?.subtype === 'success' ? attempt.result.result : '';
         return {
             ...outcome,

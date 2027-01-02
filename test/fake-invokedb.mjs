@@ -34,6 +34,7 @@ export function fakeInvokeDB({ tables = builderTables(), folders = [FOLDER], pag
                 filters.every(({ column, op, value }) => {
                     if (op === 'eq') return row[column] === value;
                     if (op === 'in') return value.includes(row[column]);
+                    if (op === 'gte') return row[column] >= value;
                     throw new Error(`The fake has no ${op}`);
                 });
             const keys = sort.includes('_id') ? sort : [...sort, '_id'];

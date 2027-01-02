@@ -7,7 +7,7 @@ others). `CLAUDE.md` only imports this file.
 
 **The owner describes a small app in a chat, watches it get built, and publishes it.** Visitors see a gallery of
 finished apps they can use, each with the chat that built it. Every app keeps its data in
-[InvokeDB](https://invokedb.com). So far there is only the empty app: the work is on the board.
+[InvokeDB](https://invokedb.com). The owner can build and preview apps; what's left is on the board.
 
 Next.js on Vercel, TypeScript. `app/` has the pages and routes, `test/` the tests (`node --test`). Logic goes in
 `lib/`, as functions that are given their clients, so tests need no network and no keys.
@@ -52,6 +52,12 @@ By hand, with `.env.local`: `npm run setup-tables` makes the builder's tables (`
   `lib/draft.ts`, and what it's told is `lib/instructions.ts`.
 - **Claude Code tells Claude the owner's email address,** and can't be told not to. The runner keeps it out of pages and
   closing words: publish only what comes out of the runner's report, never a session's own messages.
+- **The chat's routes are in `lib/chat.ts`, the worker is `lib/worker.ts`,** and what it asks of the server `lib/worker-api.ts`.
+  A message, its job and the version it makes share one id, picked by the browser, so nothing is saved twice. That id is
+  all that protects an unpublished version's address: never send a message's id to a visitor.
+- **The worker gets a page only through the server,** by naming its job, with `WORKER_SECRET`. What a job says never becomes
+  a path, a command or an option.
+- **After a change to the worker, the runner or what they import,** the mini's worker has to be restarted (`docs/setup.md`).
 - **Read and write the builder's lists through `lib/store.ts`.** The server's clients, with its keys, are in `lib/server.ts`.
 - **The server's keys never reach a browser, a session, a log or a test.** The only key in a page is that app's own.
 - **Built apps never run on the builder's address.** They're served from `APPS_ORIGIN`, another site, with a content
