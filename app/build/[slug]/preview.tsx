@@ -21,20 +21,23 @@ interface PreviewProps {
 export default function Preview({ state, working, change }: PreviewProps) {
     // Null for the newest, also when a newer one comes
     const [chosen, setChosen] = useState<number | null>(null);
-    const [asking, setAsking] = useState<'publish' | 'clear' | null>(null);
+    // The open dialog: to clear the rows, or to publish the version with this number. It keeps that version when a newer
+    // one comes, so that only what the owner was asked about is published.
+    const [asking, setAsking] = useState<number | 'clear' | null>(null);
     const [line, setLine] = useState('');
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
 
     const { versions, status, publishedVersion, title, slug } = state;
     const version = versions.find(({ number }) => number === chosen) ?? versions[0];
-    const part = version && publishedPart(state.messages, version.number);
+    const partOf = (number: number) => publishedPart(state.messages, number);
+    const toPublish = typeof asking === 'number' ? partOf(asking) : null;
 
     // A disabled button loses the focus. So the one that opened a dialog isn't while that is open, when it can't be
     // reached anyway, and the switch only ignores a second click.
     const waiting = working && !asking;
 
-    function ask(what: 'publish' | 'clear') {
+    function ask(what: number | 'clear') {
         setError('');
         setNotice('');
         setLine(state.line ?? '');
@@ -52,7 +55,7 @@ export default function Preview({ state, working, change }: PreviewProps) {
 
     const publish = (event: FormEvent) => {
         event.preventDefault();
-        if (version && line.trim()) void act({ action: 'publish', version: version.number, line }, () => 'Published.');
+        if (toPublish && line.trim()) void act({ action: 'publish', version: asking, line }, () => 'Published.');
     };
     const clear = (event: FormEvent) => {
         event.preventDefault();
@@ -96,7 +99,7 @@ export default function Preview({ state, working, change }: PreviewProps) {
                     </a>
                 )}
                 {version && (
-                    <button type="button" className="main" disabled={waiting || !part} onClick={() => ask('publish')}>
+                    <button type="button" className="main" disabled={waiting || !partOf(version.number)} onClick={() => ask(version.number)}>
                         Publish…
                     </button>
                 )}
@@ -129,10 +132,10 @@ export default function Preview({ state, working, change }: PreviewProps) {
                     {version ? 'APPS_ORIGIN isn’t set, so there is no preview.' : 'The app shows here once it’s built.'}
                 </p>
             )}
-            {asking === 'publish' && version && part && (
-                <Dialog title={`Publish version ${version.number}?`} close={() => setAsking(null)} submit={publish}>
+            {toPublish && (
+                <Dialog title={`Publish version ${asking}?`} close={() => setAsking(null)} submit={publish}>
                     <p>
-                        Everyone will see this version and the chat up to it: {part.length} messages, yours included. Later
+                        Everyone will see this version and the chat up to it: {toPublish.length} messages, yours included. Later
                         messages stay private until you publish again.
                         {status === 'off' && ' This also switches the app on.'}
                     </p>
