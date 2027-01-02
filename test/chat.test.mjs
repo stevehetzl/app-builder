@@ -60,7 +60,10 @@ test('every page and route of the builder asks who it is', () => {
     for (const file of pages) assert.match(read(file), /if \(!\(await getOwner\(\)\)\) notFound\(\);/, file);
     for (const file of routes) assert.match(read(file), /owner: await getOwner\(\)/, file);
     // And there are no others but the worker's, which wants its secret
-    assert.deepEqual(files('api').filter((file) => !routes.includes(file)), ['api/worker/jobs/[id]/page/route.ts']);
+    assert.deepEqual(files('api').filter((file) => !routes.includes(file)).sort(), [
+        'api/worker/jobs/[id]/page/route.ts',
+        'api/worker/jobs/[id]/tables/route.ts',
+    ]);
 });
 
 test('another site can’t send for the owner', async () => {

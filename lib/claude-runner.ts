@@ -1,14 +1,16 @@
 // Runs Claude on a message, with the Agent SDK and the Claude Code of the machine it's on, on the owner's plan.
 //
-// That machine has the owner's real accounts on it. So Claude gets the three tools of lib/draft.ts and nothing
-// else: no built-in tools, and no settings, hooks, skills, memory or connectors of the owner's. The message is
-// only text: a path or a command in it is never looked up. Never loosen this without the owner.
+// That machine has the owner's real accounts on it. So Claude gets the three tools of lib/draft.ts, one that asks
+// our server for a table, and nothing else: no built-in tools, and no settings, hooks, skills, memory or connectors
+// of the owner's. The message is only text: a path or a command in it is never looked up. Never loosen this without
+// the owner.
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, Query, query, SDKMessage, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { COLUMN_TYPES } from './app-tables.ts';
 import { createDraft } from './draft.ts';
 import type { Draft } from './draft.ts';
 import { INSTRUCTIONS } from './instructions.ts';
@@ -32,6 +34,7 @@ const DOING: Record<string, string> = {
     read_page: 'Reading the page',
     write_page: 'Writing the page',
     edit_page: 'Changing the page',
+    make_table: 'Making a table',
 };
 const ALLOWED = Object.keys(DOING).map((name) => `mcp__${SERVER}__${name}`);
 
@@ -67,11 +70,13 @@ export function readSettings(env: Env): Settings {
     };
 }
 
-function pageTools(draft: Draft) {
+function pageTools(draft: Draft, makeTable: RunRequest['makeTable']) {
+    // One table at a time: two at once could each make a key without the other's table
+    let last: Promise<unknown> = Promise.resolve();
     // A refusal goes back to Claude, which can then do it another way
-    const answer = async (work: () => string) => {
+    const answer = async (work: () => string | Promise<string>) => {
         try {
-            return { content: [{ type: 'text' as const, text: work() }] };
+            return { content: [{ type: 'text' as const, text: await work() }] };
         } catch (error) {
             return { content: [{ type: 'text' as const, text: messageOf(error) }], isError: true };
         }
@@ -107,11 +112,36 @@ function pageTools(draft: Draft) {
                         return 'The page is changed';
                     }),
             ),
+            tool(
+                'make_table',
+                'Gives this app a table in InvokeDB to keep rows in, and tells how the page uses it. Asking again for a table gives the same one.',
+                {
+                    name: z.string().describe('Lowercase letters, digits and _, such as "votes"'),
+                    columns: z
+                        .array(z.object({ name: z.string(), type: z.enum(COLUMN_TYPES) }))
+                        .describe('All the columns it needs: they can’t be changed later. Names are letters, digits and _'),
+                    read: z.boolean().describe('Whether the page may read its rows, and so anyone can'),
+                    add: z.boolean().describe('Whether the page may add rows, and so anyone can'),
+                },
+                (asked) =>
+                    answer(() => {
+                        if (!makeTable) throw new Error('This app can’t have tables here. Make the page without, and say so.');
+                        const made = last.then(() => makeTable(asked));
+                        last = made.catch(() => {});
+                        return made;
+                    }),
+            ),
         ],
     });
 }
 
-function lockedDown(settings: Settings, env: Env, draft: Draft, resume: string | null): Options {
+function lockedDown(
+    settings: Settings,
+    env: Env,
+    draft: Draft,
+    resume: string | null,
+    makeTable: RunRequest['makeTable'],
+): Options {
     const passedOn = PASSED_ON.filter((name) => env[name] !== undefined).map((name) => [name, env[name]]);
     return {
         pathToClaudeCodeExecutable: settings.claude,
@@ -124,7 +154,7 @@ function lockedDown(settings: Settings, env: Env, draft: Draft, resume: string |
         ...(resume ? { resume } : {}),
 
         tools: [],
-        mcpServers: { [SERVER]: pageTools(draft) },
+        mcpServers: { [SERVER]: pageTools(draft, makeTable) },
         strictMcpConfig: true,
         allowedTools: ALLOWED,
         // Refuses what isn't in allowedTools, without asking
@@ -248,7 +278,7 @@ export interface ClaudeRunner {
 
 export function createClaudeRunner({ query, settings, env }: ClaudeRunner): Runner {
     return async (request): Promise<RunReport> => {
-        const { message, page, sessionId, signal } = request;
+        const { message, page, sessionId, makeTable, signal } = request;
         const started = Date.now();
         const draft = createDraft(page);
         const abortController = new AbortController();
@@ -257,7 +287,7 @@ export function createClaudeRunner({ query, settings, env }: ClaudeRunner): Runn
         signal?.addEventListener('abort', stop);
         if (signal?.aborted) stop();
         const start = (resume: string | null) => {
-            const options = { ...lockedDown(settings, env, draft, resume), abortController };
+            const options = { ...lockedDown(settings, env, draft, resume, makeTable), abortController };
             return follow(query({ prompt: message, options }), request, draft);
         };
         let attempt: Attempt;

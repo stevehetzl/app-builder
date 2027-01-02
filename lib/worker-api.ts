@@ -1,5 +1,7 @@
-// What the worker on the mini asks of the server: the page of the app that a job is for, and to save the new
-// one. The worker has no access to the store with the pages. It names a job, and never an app or a path.
+// What the worker on the mini asks of the server: the page of the app that a job is for, to save the new one, and
+// to make a table for that app. The worker has no access to the store with the pages, and can't make tables. It
+// names a job, and never an app or a path.
+import { makeTable, readTableRequest, TableRefusedError } from './app-tables.ts';
 import { MAX_PAGE_BYTES, PageTooLargeError, readPage } from './pages.ts';
 import type { BlobClient } from './pages.ts';
 import type { InvokeDB } from './invokedb.ts';
@@ -31,7 +33,7 @@ function isWorker(request: Request, env: Env): boolean {
 async function forWorker(
     request: Request,
     id: string,
-    { db, env }: Clients,
+    { db, env }: Omit<Clients, 'blob'>,
     work: (db: InvokeDB, job: Job) => Promise<Response>,
 ): Promise<Response> {
     if (!isWorker(request, env)) return refuse(401, 'Only the worker can do this');
@@ -77,5 +79,19 @@ export function takeWorkerPage(request: Request, id: string, clients: Clients): 
         if (!html.trim()) return refuse(422, 'The page is empty');
         const { number } = await saveVersion(db, clients.blob, { id: job.id, app: job.app, html });
         return json({ number });
+    });
+}
+
+// POST /api/worker/jobs/<id>/tables: gives the app the table in the body, and answers with what Claude is told
+// about it. Asking again gives the same table.
+export function giveWorkerTable(request: Request, id: string, clients: Omit<Clients, 'blob'>): Promise<Response> {
+    return forWorker(request, id, clients, async (db, job) => {
+        const asked: unknown = await request.json().catch(() => null);
+        try {
+            return json({ text: await makeTable(db, clients.env, job.app, readTableRequest(asked)) });
+        } catch (error) {
+            if (error instanceof TableRefusedError) return refuse(422, error.message);
+            throw error;
+        }
     });
 }

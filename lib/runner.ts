@@ -1,12 +1,17 @@
 // What the rest of the code knows about building a page: a runner is given a message and the app's page, and
 // reports how it went. Claude Code runs it today (lib/claude-runner.ts); another runner can take its place.
 
+import type { TableRequest } from './app-tables.ts';
+
 export interface RunRequest {
     message: string;
     // The app's saved page, or null if it has none yet
     page: string | null;
     // The app's session, from its last report. If it can't be resumed, a new one starts from the page.
     sessionId: string | null;
+    // Gives the app a table, and says how the page uses it. An error's message goes to Claude. Without this the
+    // app can't have any.
+    makeTable?: (asked: TableRequest) => Promise<string>;
     // Told what Claude is doing, in a few words of ours
     onProgress?: (doing: string) => void;
     // Ends the run early

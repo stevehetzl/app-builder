@@ -14,7 +14,7 @@ import { MAX_PAGE_BYTES } from '../lib/pages.ts';
 
 const PAGE = '<!doctype html><title>Poll</title>';
 const SESSION = 'session-1';
-const TOOLS = ['mcp__page__read_page', 'mcp__page__write_page', 'mcp__page__edit_page'];
+const TOOLS = ['read_page', 'write_page', 'edit_page', 'make_table'].map((name) => `mcp__page__${name}`);
 const ENV = {
     HOME: '/Users/someone',
     USER: 'someone',
@@ -121,7 +121,7 @@ test('Claude is started with exactly these limits', async (t) => {
     assert.equal(calls[0].prompt, '/help @/etc/hosts');
 });
 
-test('Claude has three tools, which work on this page only', async (t) => {
+test('Claude has four tools, which work on this app only', async (t) => {
     const { report, doing } = await run(t, {}, async function* ({ call, client }) {
         yield init();
         const { tools } = await client.listTools();
@@ -131,6 +131,7 @@ test('Claude has three tools, which work on this page only', async (t) => {
                 ['read_page', []],
                 ['write_page', ['html']],
                 ['edit_page', ['find', 'replace']],
+                ['make_table', ['name', 'columns', 'read', 'add']],
             ],
         );
         assert.deepEqual(await call('read_page'), {
@@ -156,6 +157,42 @@ test('Claude has three tools, which work on this page only', async (t) => {
     });
     assert.equal(typeof seconds, 'number');
     assert.deepEqual(doing, ['Writing the page', 'Changing the page']);
+});
+
+test('make_table asks for one table at a time, and tells Claude what came of it', async (t) => {
+    const table = (name) => ({ name, columns: [{ name: 'choice', type: 'string' }], read: true, add: false });
+    const asked = [];
+    let busy = false;
+    const makeTable = async (request) => {
+        assert.equal(busy, false);
+        busy = true;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        busy = false;
+        asked.push(request);
+        if (request.name === 'bad') throw new Error('No');
+        return `Use ${request.name}`;
+    };
+    const { doing } = await run(t, { makeTable }, async function* ({ call }) {
+        yield init();
+        yield uses('make_table', 'm1');
+        assert.deepEqual(await Promise.all(['bad', 'votes'].map((name) => call('make_table', table(name)))), [
+            { text: 'No', refused: true },
+            { text: 'Use votes', refused: false },
+        ]);
+        // Not a type it knows
+        const wrong = { ...table('links'), columns: [{ name: 'a', type: 'link' }] };
+        assert.equal((await call('make_table', wrong).catch(() => ({ refused: true }))).refused, true);
+        yield done();
+    });
+    assert.deepEqual(asked, [table('bad'), table('votes')]);
+    assert.deepEqual(doing, ['Making a table']);
+
+    const { report } = await run(t, {}, async function* ({ call }) {
+        yield init();
+        const { text, refused } = await call('make_table', table('votes'));
+        yield done({ result: `${refused}: ${text}` });
+    });
+    assert.match(report.text, /^true: This app can’t have tables here/);
 });
 
 test('read_page asks for room for a page of the largest size', async (t) => {

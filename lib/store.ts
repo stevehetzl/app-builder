@@ -1,5 +1,5 @@
-// Reads and writes the builder's lists: apps, versions, messages, jobs and the worker's last check-in.
-// Every function is given its clients. The server and the worker on the mini both use it, each with a
+// Reads and writes the builder's lists: apps, versions, messages, jobs, the worker's last check-in and the
+// apps' keys. Every function is given its clients. The server and the worker on the mini both use it, each with a
 // key of its own.
 //
 // InvokeDB has no unique columns and no conditional update. So whoever makes a version, message or job
@@ -388,6 +388,30 @@ export async function putBackJob(
         updated_at: iso(now),
     });
     return true;
+}
+
+// The keys of the apps' pages
+
+// One of an app's tables, and what its page may do there
+export interface TableAccess {
+    table: string;
+    read: boolean;
+    add: boolean;
+}
+
+// Saves a key that was made for an app. Older ones stay, as pages that have them keep working.
+export async function saveKey(
+    db: InvokeDB,
+    { app, key, tables }: { app: string; key: string; tables: TableAccess[] },
+    now = Date.now(),
+) {
+    await db.insert('keys', [{ app, key, tables: JSON.stringify(tables), created_at: iso(now) }]);
+}
+
+// The key that an app uses now, with its tables, or null if it has none
+export async function latestKey(db: InvokeDB, app: string): Promise<{ key: string; tables: TableAccess[] } | null> {
+    const [row] = await db.query('keys', { filters: [is('app', app)], sort: ['-_id'], limit: 1 });
+    return row ? { key: text(row, 'key'), tables: JSON.parse(text(row, 'tables')) } : null;
 }
 
 // The worker
