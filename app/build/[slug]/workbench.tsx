@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { MAX_PROMPT_CHARACTERS } from '@/lib/chat-state.ts';
+import { factsOf, MAX_PROMPT_CHARACTERS } from '@/lib/chat-state.ts';
 import type { ChatMessage, ChatState } from '@/lib/chat-state.ts';
 import { call } from '../call';
+import Preview from './preview';
+import type { Cleared } from './preview';
 
 // How often to ask how it's going: while Claude has a message, and otherwise, for the mini's state
 const BUSY_MS = 3000;
@@ -13,9 +15,8 @@ const IDLE_MS = 30_000;
 
 // What a screen reader is told when the chat went from `before` to `after`
 function newsOf(before: ChatState, after: ChatState): string {
-    if (after.version && after.version.number !== before.version?.number) {
-        return `Version ${after.version.number} is ready`;
-    }
+    const newest = after.versions[0]?.number;
+    if (newest && newest !== before.versions[0]?.number) return `Version ${newest} is ready`;
     const last = after.messages.at(-1);
     if (!last || !before.busy || after.busy) return '';
     return last.author === 'claude' ? 'Claude answered' : last.state === 'failed' ? 'Claude couldn’t finish' : '';
@@ -79,16 +80,21 @@ export default function Workbench({ first }: { first: ChatState }) {
         log.current?.scrollTo({ top: log.current.scrollHeight });
     }, [last?.id, last?.state]);
 
-    async function act(where: string, body: object): Promise<boolean> {
+    async function ask(where: string, body: object) {
         actions.current++;
         setWorking(true);
-        setError('');
         setNews('');
-        const answer = await call<ChatState>(path + where, body);
+        const answer = await call<ChatState & Cleared>(path + where, body);
         actions.current++;
         setWorking(false);
         if ('data' in answer) show(answer.data);
-        else setError(answer.error);
+        return answer;
+    }
+
+    async function act(where: string, body: object): Promise<boolean> {
+        setError('');
+        const answer = await ask(where, body);
+        if ('error' in answer) setError(answer.error);
         return 'data' in answer;
     }
 
@@ -114,7 +120,6 @@ export default function Workbench({ first }: { first: ChatState }) {
         void send();
     }
 
-    const { version } = state;
     return (
         <main className="workbench">
             <section className="chat" aria-label="Chat">
@@ -154,29 +159,7 @@ export default function Workbench({ first }: { first: ChatState }) {
                 </form>
                 <p className="unseen" role="status">{news}</p>
             </section>
-            <section className="preview" aria-label="Preview">
-                <div className="bar">
-                    <h2>{version ? `Version ${version.number}` : 'Preview'}</h2>
-                    {version?.url && (
-                        <a href={version.url} target="_blank" rel="noreferrer">
-                            Open<span className="unseen"> in a new tab</span>
-                        </a>
-                    )}
-                </div>
-                {version?.url ? (
-                    // Another site, so the app can't reach this page. Here it also can't navigate away.
-                    <iframe
-                        key={version.url}
-                        src={version.url}
-                        title={`${state.title}, version ${version.number}`}
-                        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox"
-                    />
-                ) : (
-                    <p className="quiet empty">
-                        {version ? 'APPS_ORIGIN isn’t set, so there is no preview.' : 'The app shows here once it’s built.'}
-                    </p>
-                )}
-            </section>
+            <Preview state={state} working={working} change={(body) => ask('/gallery', body)} />
         </main>
     );
 }
@@ -189,17 +172,13 @@ interface EntryProps {
 }
 
 function Entry({ message, online, working, act }: EntryProps) {
-    const { author, text, state, version, seconds, turns } = message;
-    const facts = [
-        version !== null && `Version ${version}`,
-        seconds !== null && `${seconds} s`,
-        turns !== null && `${turns} ${turns === 1 ? 'turn' : 'turns'}`,
-    ].filter(Boolean);
+    const { author, text, state } = message;
+    const facts = factsOf(message);
     return (
         <article className={author}>
             <h3 className="unseen">{author === 'owner' ? 'You' : 'Claude'}</h3>
             <p className="text">{text}</p>
-            {author === 'claude' && facts.length > 0 && <p className="quiet facts">{facts.join(' · ')}</p>}
+            {author === 'claude' && facts && <p className="quiet facts">{facts}</p>}
             {state && (
                 <div className={`state ${state}`}>
                     <span>

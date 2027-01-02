@@ -12,6 +12,8 @@ export const TABLES = {
         title: 'string',
         status: 'string',
         published_version: 'number',
+        line: 'string',
+        published_at: 'date',
         session_id: 'string',
         created_at: 'date',
         updated_at: 'date',

@@ -18,6 +18,8 @@ test('an app starts as a draft, and can be changed and listed', async () => {
         title: 'Poll',
         status: 'draft',
         publishedVersion: null,
+        line: null,
+        publishedAt: null,
         sessionId: null,
         createdAt: '2030-01-01T00:00:00.000Z',
         updatedAt: '2030-01-01T00:00:00.000Z',
@@ -228,6 +230,7 @@ test('every read and write fails with the same kind of error while InvokeDB is d
         () => store.putBackJob(db, { id: 'm1', claim: 'a' }),
         () => store.claimJob(db, claim('a')),
         () => store.updateJob(db, { id: 'm1', claim: 'a' }, { state: 'done' }),
+        () => store.listKeys(db, 'poll'),
         () => store.checkIn(db),
         () => store.lastCheckIn(db),
     ];

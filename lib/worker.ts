@@ -6,6 +6,7 @@
 import { RefusedError } from './builder-client.ts';
 import type { BuilderClient } from './builder-client.ts';
 import type { TableRequest } from './app-tables.ts';
+import { answerId } from './chat-state.ts';
 import type { InvokeDB } from './invokedb.ts';
 import type { RunReport, Runner } from './runner.ts';
 import * as store from './store.ts';
@@ -108,7 +109,7 @@ export function createWorker({ db, builder, run, log, now = Date.now }: WorkerOp
     }
 
     async function answer(job: Job, { signal, onProgress, keep, putBack }: Hold): Promise<string> {
-        const id = `${job.id}-answer`;
+        const id = answerId(job.id);
         const messages = await store.listMessages(db, job.app);
         if (messages.some((message) => message.id === id)) return 'done';
 

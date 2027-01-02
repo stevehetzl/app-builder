@@ -17,6 +17,9 @@ export interface App {
     title: string;
     status: AppStatus;
     publishedVersion: number | null;
+    // What the gallery says about it, and when that version was published
+    line: string | null;
+    publishedAt: string | null;
     sessionId: string | null;
     createdAt: string;
     updatedAt: string;
@@ -94,6 +97,8 @@ const toApp = (row: SavedRow): App => ({
     title: text(row, 'title'),
     status: text(row, 'status') as AppStatus,
     publishedVersion: numberOrNull(row, 'published_version'),
+    line: textOrNull(row, 'line'),
+    publishedAt: textOrNull(row, 'published_at'),
     sessionId: textOrNull(row, 'session_id'),
     createdAt: text(row, 'created_at'),
     updatedAt: text(row, 'updated_at'),
@@ -128,7 +133,7 @@ export async function listApps(db: InvokeDB, status?: AppStatus): Promise<App[]>
 export async function updateApp(
     db: InvokeDB,
     slug: string,
-    change: Partial<Pick<App, 'title' | 'status' | 'publishedVersion' | 'sessionId'>>,
+    change: Partial<Pick<App, 'title' | 'status' | 'publishedVersion' | 'line' | 'publishedAt' | 'sessionId'>>,
     now = Date.now(),
 ) {
     if (change.title !== undefined) checkTitle(change.title);
@@ -138,6 +143,8 @@ export async function updateApp(
     if (change.title !== undefined) cells.title = change.title;
     if (change.status !== undefined) cells.status = change.status;
     if (change.publishedVersion !== undefined) cells.published_version = change.publishedVersion;
+    if (change.line !== undefined) cells.line = change.line;
+    if (change.publishedAt !== undefined) cells.published_at = change.publishedAt;
     if (change.sessionId !== undefined) cells.session_id = change.sessionId;
     await db.update('apps', { _id: row._id, ...cells });
 }
@@ -412,6 +419,11 @@ export async function saveKey(
 export async function latestKey(db: InvokeDB, app: string): Promise<{ key: string; tables: TableAccess[] } | null> {
     const [row] = await db.query('keys', { filters: [is('app', app)], sort: ['-_id'], limit: 1 });
     return row ? { key: text(row, 'key'), tables: JSON.parse(text(row, 'tables')) } : null;
+}
+
+// Every key that was made for an app, as older versions of its page have older ones
+export async function listKeys(db: InvokeDB, app: string): Promise<string[]> {
+    return (await db.query('keys', { filters: [is('app', app)], sort: ['_id'] })).map((row) => text(row, 'key'));
 }
 
 // The worker

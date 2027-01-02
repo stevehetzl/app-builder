@@ -40,6 +40,18 @@ in the folder `app-<slug>`, at most 3 an app. The page's key can only read or ad
 second. It's public. The table `keys` has each app's keys; the last one is in use. Another set of tables, or other access, gets a
 new key, and the old one works until you revoke it in InvokeDB (Account, API keys).
 
+## Publishing
+
+Under `/build/<slug>`, **Publish…** puts the chosen version in the gallery, with the chat up to it. Messages that got no answer are
+left out. An older version can be published the same way; Claude still goes on from the newest one.
+
+- **It's refused** when the page, the name, the line or that chat holds something shaped like a key (32 or more random-looking
+  characters, or a known kind), other than the app's own keys. Ask Claude to take it out, or publish a version from before it.
+- **Switched off,** the app leaves the gallery at once. Its own address can still show it for a minute, as Vercel keeps it that long.
+- **Clear rows…** deletes every row in the app's tables, for good. It stops after a minute and says so if there are more.
+
+The table `apps` needs the columns `line` and `published_at`: `npm run setup-tables` adds them.
+
 ## Limits
 
 `MESSAGES_PER_DAY` on the server (30 in any 24 hours, all apps together; cancelled ones don't count), and `BUILD_MAX_TURNS`

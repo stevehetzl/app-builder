@@ -26,9 +26,9 @@ const MAX_SLUG_WORDS = 50;
 
 const isOpen = (job: Job) => job.state === 'queued' || job.state === 'running';
 
-const json = (body: object, status = 200) =>
+export const json = (body: object, status = 200) =>
     Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
-const refuse = (status: number, error: string) => json({ error }, status);
+export const refuse = (status: number, error: string) => json({ error }, status);
 
 // How many messages may be sent in 24 hours. A value that isn't a whole number counts as not set.
 export function messagesPerDay(env: Env): number {
@@ -37,7 +37,7 @@ export function messagesPerDay(env: Env): number {
 }
 
 // Answers the owner, and nobody else
-async function forOwner(
+export async function forOwner(
     request: Request,
     { owner, db, now = Date.now() }: Asker,
     work: (db: InvokeDB, now: number) => Promise<Response>,
@@ -56,7 +56,7 @@ async function forOwner(
 }
 
 // The fields of a JSON body. What isn't one, or is far too long, has none.
-async function fields(request: Request): Promise<Record<string, unknown>> {
+export async function fields(request: Request): Promise<Record<string, unknown>> {
     const text = await request.text();
     if (text.length > MAX_BODY_CHARACTERS) return {};
     try {
@@ -106,22 +106,26 @@ export async function readChat(db: InvokeDB, slug: string, env: Env, now = Date.
     // without its answer
     const [app, jobs]: [App | null, Job[]] = await Promise.all([store.getApp(db, slug), store.listJobs(db, slug)]);
     if (!app) return null;
-    const [messages, version, seen] = await Promise.all([
+    const [messages, versions, seen] = await Promise.all([
         store.listMessages(db, slug),
-        store.latestVersion(db, slug),
+        store.listVersions(db, slug),
         store.lastCheckIn(db),
     ]);
     return {
         slug,
         title: app.title,
         messages: messages.map((message) => toChatMessage(message, jobs.find((job) => job.id === message.id), now)),
-        version: version && { number: version.number, url: previewUrl(env, version.id) },
+        versions: versions.map(({ number, id }) => ({ number, url: previewUrl(env, id) })),
+        status: app.status,
+        publishedVersion: app.publishedVersion,
+        line: app.line,
         busy: jobs.some(isOpen),
         online: seen !== null && now - Date.parse(seen) < OFFLINE_MS,
     };
 }
 
-async function chat(db: InvokeDB, slug: string, env: Env, now: number): Promise<Response> {
+// The chat as it is now, as an answer
+export async function chat(db: InvokeDB, slug: string, env: Env, now: number): Promise<Response> {
     const state = await readChat(db, slug, env, now);
     return state ? json(state) : refuse(404, 'There is no such app');
 }
