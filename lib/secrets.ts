@@ -23,8 +23,16 @@ const MEDIA = /data:(?:image|font|audio|video)\/[\w.+-]+(?:;[\w=.-]+)*;base64,[A
 // What a page that makes random names picks from
 const ALPHABETS = /ABCDEFGHIJKLMNOPQRSTUVWXYZ|abcdefghijklmnopqrstuvwxyz|0123456789/g;
 
+// A link's path is one run too, but of short pieces and plain words. A saved message can't be changed, so a link that
+// was taken for a key would keep its app from ever being published.
+const isLongPiece = (piece: string) => piece.length >= 16 && !/^[A-Z]?[a-z]+$/.test(piece);
+
 const looksRandom = (word: string) =>
-    HEX.test(word) || (/[a-z]/.test(word) && /[A-Z]/.test(word) && /[0-9]/.test(word));
+    HEX.test(word) ||
+    (/[a-z]/.test(word) &&
+        /[A-Z]/.test(word) &&
+        /[0-9]/.test(word) &&
+        (/[+=]/.test(word) || word.split(/[/_-]/).some(isLongPiece)));
 
 // The first thing in the text that looks like a key, cut short so that it can be shown, or null. `allowed` are the
 // app's own keys, which are public. `ours` are the server's secrets, found whatever they look like.

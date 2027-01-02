@@ -49,6 +49,9 @@ test('what pages have anyway isn’t taken for a key', () => {
         '3f0c8a52-6c1e-4b7a-9d55-0a1b2c3d4e5f',
         'https://tile.openstreetmap.org/12/2048/1361.png',
         'a-long-class-name-of-many-small-words-2',
+        'https://github.com/SomeOwner/my-app/blob/main/README2',
+        'Like https://en.wikipedia.org/wiki/2024_Summer_Olympics_medal_table, please',
+        'https://example.com/Docs/internationalization/Version2/index',
         'getElementsByClassNameOrSomethingLongWithoutDigits',
         '================================================',
     ];
