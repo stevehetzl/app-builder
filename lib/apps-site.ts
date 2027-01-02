@@ -6,7 +6,7 @@ import type { InvokeDB } from './invokedb.ts';
 import { LIBRARY_FILES } from './libraries.ts';
 import { readPage } from './pages.ts';
 import type { BlobClient } from './pages.ts';
-import { getApp, getVersion, getVersionByNumber } from './store.ts';
+import { getApp, getVersion, getVersionByNumber, RANDOM_ID } from './store.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -18,12 +18,16 @@ const MAP_IMAGES = 'https://tile.openstreetmap.org';
 const CACHE_SECONDS = 60;
 
 const APP_PAGE = /^\/(a|v)\/[^/]+$/;
-// Only a random id is served: a version's page has no other protection
-const RANDOM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function appsOrigin(env: Env): URL | null {
     const origin = env.APPS_ORIGIN?.trim();
     return origin && URL.canParse(origin) ? new URL(origin) : null;
+}
+
+// Where the owner previews a version, or null while there is no apps' address
+export function previewUrl(env: Env, id: string): string | null {
+    const apps = appsOrigin(env);
+    return apps && `${apps.origin}/v/${id}`;
 }
 
 const isAppsHost = (request: Request, env: Env) => {

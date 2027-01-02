@@ -10,7 +10,8 @@
     "test": "node --test \"test/*.test.mjs\"",
     "setup-tables": "node --env-file-if-exists=.env.local scripts/setup-tables.mjs",
     "check-pages": "node --env-file-if-exists=.env.local scripts/check-pages.mjs",
-    "build-page": "node --env-file-if-exists=.env.local scripts/build-page.mjs"
+    "build-page": "node --env-file-if-exists=.env.local scripts/build-page.mjs",
+    "worker": "node --env-file-if-exists=.env.worker scripts/worker.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.358",

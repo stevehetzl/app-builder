@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { readAuthConfig } from '@/lib/auth.ts';
 import { getOwner } from '@/lib/owner.ts';
 
@@ -9,7 +10,8 @@ export default async function OwnerMenu() {
     if (!owner) return <a href="/auth/github">Owner sign-in</a>;
     return (
         <form method="post" action="/auth/signout">
-            <span>{owner.login}</span>
+            <Link href="/build">Build</Link>
+            <span className="quiet">{owner.login}</span>
             <button type="submit">Sign out</button>
         </form>
     );

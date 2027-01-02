@@ -276,6 +276,24 @@ test('a run that takes too long is stopped', async (t) => {
     assert.deepEqual([report.outcome, report.turns, report.sessionId], ['out-of-time', 2, SESSION]);
 });
 
+test('a run can be stopped from outside, also before it starts', async (t) => {
+    const waits = async function* ({ options }) {
+        yield init();
+        await new Promise((_, no) => {
+            const { signal } = options.abortController;
+            const stop = () => no(new Error('Aborted'));
+            if (signal.aborted) stop();
+            signal.addEventListener('abort', stop);
+        });
+    };
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 20);
+    const { report } = await run(t, { signal: controller.signal }, waits);
+    assert.deepEqual([report.outcome, report.sessionId], ['stopped', SESSION]);
+    const early = await run(t, { signal: AbortSignal.abort() }, waits);
+    assert.equal(early.report.outcome, 'stopped');
+});
+
 test('a used-up plan is told apart, with when it resets if that is known', async (t) => {
     const refused = done({ is_error: true, result: 'You’ve hit your limit' });
     const first = await run(t, {}, [init(), limit('rejected', 1798740000), refused]);

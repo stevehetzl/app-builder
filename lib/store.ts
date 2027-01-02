@@ -42,15 +42,17 @@ export interface Message {
     createdAt: string;
 }
 
-export type JobState = 'queued' | 'running' | 'done' | 'failed';
+export type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface Job {
     id: string;
     app: string;
     state: JobState;
     claim: string | null;
+    // While it's queued: when it may be taken, or null for at once
     claimedUntil: string | null;
     tries: number;
+    // What Claude is doing, or why it failed
     progress: string | null;
     createdAt: string;
     updatedAt: string;
@@ -142,6 +144,9 @@ export async function updateApp(
 
 // Versions
 
+// A random UUID, as an id has to be to serve its version: the address is all that protects it
+export const RANDOM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 const toVersion = (row: SavedRow): Version => ({
     id: text(row, 'id'),
     app: text(row, 'app'),
@@ -176,6 +181,12 @@ export async function getVersion(db: InvokeDB, id: string): Promise<Version | nu
 export async function getVersionByNumber(db: InvokeDB, app: string, number: number): Promise<Version | null> {
     const filters = [is('app', app), is('number', number)];
     const [row] = await db.query('versions', { filters, sort: ['_id'], limit: 1 });
+    return row ? toVersion(row) : null;
+}
+
+// The app's newest version, or null before its first
+export async function latestVersion(db: InvokeDB, app: string): Promise<Version | null> {
+    const [row] = await db.query('versions', { filters: [is('app', app)], sort: ['-number', '_id'], limit: 1 });
     return row ? toVersion(row) : null;
 }
 
@@ -268,6 +279,36 @@ export async function getJob(db: InvokeDB, id: string): Promise<Job | null> {
     return row ? toJob(row) : null;
 }
 
+// An app's jobs, oldest first
+export async function listJobs(db: InvokeDB, app: string): Promise<Job[]> {
+    const rows = await db.query('jobs', { filters: [is('app', app)], sort: ['_id'] });
+    return firstOfEach(rows, 'id').map(toJob);
+}
+
+// How many messages were sent since `since`, for all apps, without the cancelled ones
+export async function countJobs(db: InvokeDB, since: number): Promise<number> {
+    const rows = await db.query('jobs', { filters: [{ column: 'created_at', op: 'gte', value: iso(since) }] });
+    return firstOfEach(rows, 'id').filter((row) => row.state !== 'cancelled').length;
+}
+
+// Cancels a job that nobody has taken yet. False if it isn't waiting. A worker that takes it at the same
+// moment either wins, or finds that the job is no longer its own.
+export async function cancelJob(db: InvokeDB, id: string, now = Date.now()): Promise<boolean> {
+    const row = await first(db, 'jobs', 'id', id);
+    if (row?.state !== 'queued') return false;
+    await db.update('jobs', { _id: row._id, state: 'cancelled', updated_at: iso(now) });
+    return true;
+}
+
+// Queues a failed or cancelled job again, with all its tries. False if it's in another state.
+export async function retryJob(db: InvokeDB, id: string, now = Date.now()): Promise<boolean> {
+    const row = await first(db, 'jobs', 'id', id);
+    if (row?.state !== 'failed' && row?.state !== 'cancelled') return false;
+    const cells: Row = { state: 'queued', claim: null, claimed_until: null, tries: 0, progress: null };
+    await db.update('jobs', { _id: row._id, ...cells, updated_at: iso(now) });
+    return true;
+}
+
 // Takes the oldest job that is queued, or whose worker stopped before it was done, or null. It is ours
 // until `leaseMs` from now. A job that was tried `maxTries` times is marked failed instead. There is one
 // worker: reading the claim back catches a second one started by mistake, though not in every case.
@@ -282,9 +323,11 @@ export async function claimJob(
     });
     for (const row of firstOfEach(open, 'id')) {
         const job = toJob(row);
-        if (job.state === 'running' && job.claimedUntil && Date.parse(job.claimedUntil) > now) continue;
+        // Another claim's, or put back until then
+        if (job.claimedUntil && Date.parse(job.claimedUntil) > now) continue;
         if (job.tries >= maxTries) {
-            await db.update('jobs', { _id: row._id, state: 'failed', updated_at: iso(now) });
+            const progress = `The worker stopped ${maxTries} times while it worked on this`;
+            await db.update('jobs', { _id: row._id, state: 'failed', progress, updated_at: iso(now) });
             continue;
         }
         await db.update('jobs', {
@@ -293,6 +336,7 @@ export async function claimJob(
             claim,
             claimed_until: iso(now + leaseMs),
             tries: job.tries + 1,
+            progress: null,
             updated_at: iso(now),
         });
         const claimed = await getJob(db, job.id);
@@ -316,6 +360,28 @@ export async function updateJob(
     if (change.progress !== undefined) cells.progress = splitText(change.progress)[0] ?? null;
     if (change.leaseMs !== undefined) cells.claimed_until = iso(now + change.leaseMs);
     await db.update('jobs', { _id: row._id, ...cells });
+    return true;
+}
+
+// Puts a claimed job back in line, not to be taken before `until`, and doesn't count the try. False, and
+// nothing is written, if the job is no longer ours.
+export async function putBackJob(
+    db: InvokeDB,
+    { id, claim }: { id: string; claim: string },
+    until: number | null = null,
+    now = Date.now(),
+): Promise<boolean> {
+    const row = await first(db, 'jobs', 'id', id);
+    if (!row || row.state !== 'running' || row.claim !== claim) return false;
+    await db.update('jobs', {
+        _id: row._id,
+        state: 'queued',
+        claim: null,
+        claimed_until: until === null ? null : iso(until),
+        tries: Math.max(0, toJob(row).tries - 1),
+        progress: null,
+        updated_at: iso(now),
+    });
     return true;
 }
 
